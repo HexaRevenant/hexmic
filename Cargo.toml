@@ -1,0 +1,13 @@
+[package]
+name = "hexmic"
+version = "0.1.0"
+edition = "2021"
+description = "Elegir el micrófono de Hex y su ganancia"
+
+[dependencies]
+gtk4 = { version = "0.9", features = ["v4_10"] }
+
+[profile.release]
+lto = true
+strip = true
+opt-level = "s"
