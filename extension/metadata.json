@@ -1,0 +1,8 @@
+{
+  "uuid": "hexmic@hexarevenant.github.io",
+  "name": "Hex Microphone",
+  "description": "Icono en la barra superior para elegir el micrófono que usa Hex y su ganancia.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "version": 1,
+  "url": "https://github.com/HexaRevenant/hexmic"
+}

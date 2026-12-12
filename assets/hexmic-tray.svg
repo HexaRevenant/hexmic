@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 1 1">
+  <title>hexmic</title>
+  <g fill="none" stroke="#ffffff" stroke-width="0.0850" stroke-linejoin="round">
+    <polygon points="0.5000,0.9575 0.1038,0.7288 0.1038,0.2712 0.5000,0.0425 0.8962,0.2712 0.8962,0.7288"/>
+  </g>
+  <g transform="translate(0.5 0.5) scale(1.42) translate(-0.5 -0.5)">
+    <rect x="0.4325" y="0.3350" width="0.1350" height="0.1950" rx="0.0675" fill="#ffffff"/>
+    <path d="M 0.3680 0.5200 A 0.1320 0.1320 0 0 1 0.6320 0.5200"
+          fill="none" stroke="#ffffff" stroke-width="0.0420" stroke-linecap="round"/>
+    <line x1="0.5" y1="0.6520" x2="0.5" y2="0.7000" stroke="#ffffff" stroke-width="0.0420" stroke-linecap="round"/>
+    <line x1="0.4300" y1="0.7180" x2="0.5700" y2="0.7180" stroke="#ffffff" stroke-width="0.0420" stroke-linecap="round"/>
+  </g>
+</svg>

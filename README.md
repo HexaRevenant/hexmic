@@ -28,28 +28,49 @@ only takes effect after a restart.
 - `hex` in `PATH` (Anomaly's dictation app)
 - `pactl` (PipeWire or PulseAudio)
 
+## What's in here
+
+Four pieces, one per surface:
+
+| Piece | Lives in | What it does |
+|---|---|---|
+| `hexmic-gui` | `src/main.rs` (Rust + GTK4) | The window: pick a microphone and its gain |
+| GNOME Shell extension | `extension/` | Panel icon with the same actions |
+| Icon generator | `tools/make-icon.py` | Draws the mark (Hex's hexagons + a microphone) as SVG and PNG |
+| Installer | `install.sh` | Copies extension, icons and desktop entry into `$HOME` |
+
+Progress stays in the tray because Hex caches the device at startup: the extension
+and the window both write the setting and restart Hex, no window switching.
+
 ## Install
 
 ```sh
-cargo build --release
-install -m 755 target/release/hexmic ~/.local/bin/hexmic-gui
+cargo build --release   # the window
+./install.sh            # extension, icons, desktop entry
+
+gnome-extensions enable hexmic@hexarevenant.github.io
 ```
 
-A desktop entry so it shows up in your application grid:
+`install.sh` is idempotent and skips the window if `target/release/hexmic` is missing.
+If the panel icon does not show up after enabling, log out and back in: GNOME Shell
+only scans user extensions at session start.
+
+> User extensions must be enabled globally (`gsettings get org.gnome.shell
+> disable-user-extensions` must be `false`). With that switch off, **no** user
+extension loads and GNOME reports them as `DISABLED` with an empty error.
+
+## Icons
+
+`assets/` holds the generated SVG sources; `build/icons/` the PNGs. Regenerate with:
 
 ```sh
-cat > ~/.local/share/applications/hexmic.desktop <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=Hex Microphone
-Comment=Choose which microphone Hex uses and its gain
-Exec=/home/YOU/.local/bin/hexmic-gui
-Icon=audio-input-microphone
-Terminal=false
-Categories=Utility;
-EOF
-update-desktop-database ~/.local/share/applications
+python3 tools/make-icon.py --preview   # also writes build/icons/preview.png
 ```
+
+The generator has no dependencies: it rasterises by supersampling and writes PNG by
+hand, because this system has no SVG loader in `gdk-pixbuf` and the panel icon is
+loaded from a PNG path. The tray variant keeps a single hexagon ring: at 16–22 px two
+rings plus a microphone turn into a smudge. The app icon keeps both.
 
 ## Define the microphones
 

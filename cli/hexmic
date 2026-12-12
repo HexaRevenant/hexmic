@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# hexmic — elige el micrófono que usa Hex y su ganancia.
+#
+# Por qué existe: Hex 3.8.1 ignora el selector de su propia ventana (guarda el
+# nombre de PipeWire, pero resuelve contra los hints ALSA de ~/.asoundrc), así
+# que elegir desde la lista de Hex manda el micrófono al default del sistema.
+# Esta app escribe el valor correcto, ajusta la ganancia y reinicia Hex.
+#
+# Uso:
+#   hexmic                          ventana: elegir micrófono y ganancia
+#   hexmic --list                   lista micrófonos con su ganancia actual
+#   hexmic au05|dji|hyperx          aplica ese micrófono (sin ventana)
+#   hexmic --gain au05 120          cambia solo la ganancia (0-150 %)
+
+set -uo pipefail
+
+ASOUNDRC="${HOME}/.asoundrc"
+# Techo de ganancia segura por PCM. El HyperX satura al máximo de hardware:
+# 15/15 da piso de ruido -24 dBFS, 10/15 queda en -35 dBFS con margen.
+declare -A CEILING=( [hyperx_mic]=67 )
+
+# --- lectura de ~/.asoundrc: pcm | descripción | dispositivo PipeWire ---
+read_devices() {
+  awk '
+    /^pcm\.[A-Za-z0-9_]+[ \t]*\{/ {
+      name = $0
+      sub(/^pcm\./, "", name)
+      sub(/[ \t]*\{.*$/, "", name)
+      inblk = 1; desc = ""
+      next
+    }
+    inblk && /description/ {
+      d = $0
+      sub(/.*description[ \t]*"/, "", d)
+      sub(/".*$/, "", d)
+      desc = d
+    }
+    inblk && /^[ \t]*device[ \t]/ {
+      v = $0
+      sub(/^[ \t]*device[ \t]*"/, "", v)
+      sub(/".*$/, "", v)
+      dev = v
+    }
+    inblk && /^\}/ {
+      if (desc != "") printf "%s\t%s\t%s\n", name, desc, dev
+      inblk = 0
+    }
+  ' "$ASOUNDRC"
+}
+
+current_mic() { hex settings get microphone 2>/dev/null | head -1; }
+
+# Ganancia actual (%) de la fuente PipeWire
+source_gain() {
+  local src="$1"
+  pactl list sources 2>/dev/null |
+    sed -n "/Nombre: ${src}$/,/^Fuente/p" |
+    grep -m1 "Volumen:" |
+    grep -oE '[0-9]+%' | head -1 | tr -d '%'
+}
+
+set_gain() {
+  local src="$1" pct="$2"
+  pactl set-source-volume "${src}" "${pct}%" 2>/dev/null || return 1
+  local now; now="$(source_gain "${src}")"
+  [[ "${now}" == "${pct}" ]]
+}
+
+resolve() {
+  local want="${1,,}" pcm desc dev
+  while IFS=$'\t' read -r pcm desc dev; do
+    [[ -z "${desc}" ]] && continue
+    local short="${pcm%_mic}"
+    if [[ "${want}" == "${pcm,,}" || "${want}" == "${short,,}" || "${want}" == "${desc,,}" ]]; then
+      printf '%s\t%s\t%s' "${pcm}" "${desc}" "${dev}"
+      return 0
+    fi
+  done < <(read_devices)
+  return 1
+}
+
+apply_mic() {
+  local desc="$1"
+  if ! hex settings set microphone "${desc}" >/dev/null 2>&1; then
+    echo "hexmic: no pude guardar el micrófono «${desc}»" >&2
+    return 1
+  fi
+  if ! hex restart >/dev/null 2>&1; then   # Hex cachea el dispositivo al arrancar
+    echo "hexmic: no pude reiniciar Hex; sigue con el dispositivo cacheado" >&2
+    return 1
+  fi
+  sleep 3
+  local now; now="$(current_mic)"
+  [[ "${now}" == "${desc}" ]]
+}
+
+# Mide 2 s y devuelve una advertencia si el nivel está en riesgo de saturar
+measure_warning() {
+  local pcm="$1" tmp; tmp="$(mktemp --suffix=.wav)"
+  arecord -D "${pcm}" -f S16_LE -r 48000 -c 2 -d 2 -t wav "${tmp}" 2>/dev/null
+  python3 - "$tmp" <<'PY'
+import wave, array, math, sys
+try:
+    w = wave.open(sys.argv[1]); a = array.array('h'); a.frombytes(w.readframes(w.getnframes()))
+except Exception:
+    print(""); raise SystemExit
+if not a:
+    print(""); raise SystemExit
+peak = max(abs(v) for v in a)
+rms = math.sqrt(sum(v * v for v in a) / len(a)) / 32768
+pk = 20 * math.log10(peak / 32768) if peak else -999
+fl = 20 * math.log10(rms) if rms else -999
+if pk > -3:
+    print(f"⚠ Nivel muy alto: pico {pk:.1f} dBFS. Va a saturar; bajá la ganancia.")
+elif pk > -12:
+    print(f"Pico {pk:.1f} dBFS — bien, con margen. Piso {fl:.1f} dBFS.")
+else:
+    print(f"Pico {pk:.1f} dBFS. Si te escucha bajo, subí la ganancia. Piso {fl:.1f} dBFS.")
+PY
+  rm -f "${tmp}"
+}
+
+case "${1:-}" in
+  --list|-l)
+    cur="$(current_mic)"
+    while IFS=$'\t' read -r pcm desc dev; do
+      [[ -z "${desc}" ]] && continue
+      g="$(source_gain "${dev}")"
+      mark=' '; [[ "${desc}" == "${cur}" ]] && mark='*'
+      printf "%s %-20s %-14s %s\n" "${mark}" "${desc}" "${pcm}" "${g:+ganancia ${g}%}"
+    done < <(read_devices)
+    exit 0
+    ;;
+  --max-gain)
+    if ! row="$(resolve "${2:-}")"; then
+      echo "hexmic: micrófono desconocido «${2:-}»" >&2; exit 2
+    fi
+    IFS=$'\t' read -r pcm _ _ <<< "${row}"
+    echo "${CEILING[$pcm]:-100}"
+    exit 0
+    ;;
+  --gain|-g)
+    mic="${2:-}"; pct="${3:-}"
+    if [[ -z "${mic}" || -z "${pct}" ]] || ! [[ "${pct}" =~ ^[0-9]+$ ]] || (( pct > 150 )); then
+      echo "uso: hexmic --gain au05 120   (0-150 %)" >&2; exit 2
+    fi
+    if ! row="$(resolve "${mic}")"; then
+      echo "hexmic: micrófono desconocido «${mic}»" >&2; exit 2
+    fi
+    IFS=$'\t' read -r pcm desc dev <<< "${row}"
+    ceiling="${CEILING[$pcm]:-100}"
+    if (( pct > ceiling )); then
+      echo "hexmic: ${desc} satura por encima de ${ceiling}%. Ajustado a ${ceiling}%." >&2
+      pct="${ceiling}"
+    fi
+    if ! set_gain "${dev}" "${pct}"; then
+      echo "hexmic: no pude aplicar ${pct}% a ${desc}" >&2
+      exit 1
+    fi
+    echo "hexmic: ${desc} → ganancia ${pct}%"
+    measure_warning "${pcm}"
+    exit 0
+    ;;
+  -h|--help)
+    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+    ;;
+  "")
+    ;;
+  *)
+    if ! row="$(resolve "$1")"; then
+      echo "hexmic: micrófono desconocido «$1». Probá: hexmic --list" >&2
+      exit 2
+    fi
+    IFS=$'\t' read -r pcm desc dev <<< "${row}"
+    if apply_mic "${desc}"; then
+      echo "hexmic: micrófono aplicado → ${desc}"
+      exit 0
+    fi
+    echo "hexmic: no quedó aplicado ${desc}" >&2
+    exit 1
+    ;;
+esac
+
+# La ventana la dibuja hexmic-gui (Rust + GTK4); este script queda para CLI.
