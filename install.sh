@@ -97,12 +97,12 @@ done
 
 # --- build -------------------------------------------------------------------
 
-# El cargo config global de este equipo agrega `-Wl,-rpath,/home/linuxbrew/.linuxbrew/lib`
-# a todos los binarios. Con ese rpath, en runtime se carga el libgio de Homebrew,
-# que no trae `gio/modules`: sin backend dconf de GSettings el tray nunca ve el
-# cambio de `enabled-extensions` y sigue dibujando junto a la extensión.
-# `RUSTFLAGS` gana sobre ese config, así que el binario queda apuntando sólo a las
-# librerías del sistema.
+# Esto corre sólo si `RUSTFLAGS` está vacío: un usuario con otro toolchain puede
+# exportar los suyos y este bloque no los pisa. En este repo el cargo config
+# global apunta el runtime a Homebrew (`-Wl,-rpath,/home/linuxbrew/.linuxbrew/lib`),
+# y ese libgio no trae `gio/modules`: sin backend dconf de GSettings el tray
+# nunca ve el cambio de `enabled-extensions`. `RUSTFLAGS` gana sobre ese config,
+# así que el binario queda apuntando a las librerías del sistema.
 if [ -z "${RUSTFLAGS:-}" ]; then
     RUSTFLAGS="-C link-arg=-Wl,-rpath,/usr/lib/x86_64-linux-gnu"
     export RUSTFLAGS
@@ -167,10 +167,16 @@ else
     # `--no-autostart` tiene que dejar el sistema en ese estado, no sólo no
     # escribir: una entrada de una instalación anterior seguiría arrancando el
     # tray en cada sesión pese al flag.
-    if [ -e "$HOME/.config/autostart/hexmic-tray.desktop" ]; then
-        rm -f "$HOME/.config/autostart/hexmic-tray.desktop"
+    ENTRADA="$HOME/.config/autostart/hexmic-tray.desktop"
+    if [ -e "$ENTRADA" ]; then
+        # `--no-autostart` es explícito: si no se puede borrar, no se puede
+        # decir que quedó eliminada. Mejor fallar que dejar la entrada viva.
+        if ! rm -f "$ENTRADA"; then
+            echo "no pude borrar $ENTRADA" >&2
+            exit 1
+        fi
         echo "== autostart"
-        echo "   entrada eliminada: $HOME/.config/autostart/hexmic-tray.desktop"
+        echo "   entrada eliminada: $ENTRADA"
     fi
 fi
 

@@ -275,10 +275,18 @@ fn shell_schema(source: Option<gio::SettingsSchemaSource>) -> Option<gio::Settin
     source?.lookup(SHELL_SCHEMA, true)
 }
 
+/// ¿Retirarse cuando cambia el setting? Hace falta el uuid en el setting **y**
+/// que `gnome-extensions list --enabled` lo liste (`None` = no se pudo consultar).
+fn retire_on_settings_change(settings_list: &[String], listed: Option<&str>) -> bool {
+    extensions_say_retire(settings_list) && listed.is_some_and(should_retire)
+}
+
 /// Se suscribe a `enabled-extensions` del shell: si la extensión se habilita con
 /// el tray corriendo, se retira en el acto en vez de esperar al rearmado.
-/// Devuelve `(Settings, handler)` para que quien llama los mantenga vivos lo que
-/// vive el proceso; `None` si el schema no está.
+///
+/// El `Settings` que se devuelve tiene que vivir lo que vive el proceso: es el
+/// que mantiene viva la watch. El `SignalHandlerId` sólo sirve para desconectar
+/// y no es un guard de vida. `None` si el schema no está.
 fn watch_enabled_extensions() -> Option<(gio::Settings, glib::SignalHandlerId)> {
     let schema = shell_schema(gio::SettingsSchemaSource::default())?;
     let settings = gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None);
@@ -288,7 +296,14 @@ fn watch_enabled_extensions() -> Option<(gio::Settings, glib::SignalHandlerId)> 
             .iter()
             .map(|uuid| uuid.to_string())
             .collect();
-        if extensions_say_retire(&enabled) {
+        if !extensions_say_retire(&enabled) {
+            return;
+        }
+        // El setting solo no alcanza: puede tener el uuid con las extensiones de
+        // usuario apagadas o con la extensión que no cargó, y ahí el ícono
+        // todavía tiene que ser del tray. Mismo predicado que la guarda de
+        // arranque; si la consulta falla, no se retira.
+        if retire_on_settings_change(&enabled, enabled_extensions_or_none().as_deref()) {
             // Sin préstamos vivos: el proceso se va en el acto.
             std::process::exit(0);
         }
@@ -323,15 +338,22 @@ fn should_retire(enabled: &str) -> bool {
 /// Salida de `gnome-extensions list --enabled`. Si la herramienta falta o
 /// falla, se devuelve vacío y se sigue: el caso normal es que el tray dibuje.
 fn enabled_extensions() -> String {
-    match Command::new("gnome-extensions")
+    enabled_extensions_or_none().unwrap_or_default()
+}
+
+/// Igual que `enabled_extensions`, pero distingue «la consulta falló» (`None`)
+/// de «no hay ninguna habilitada» (cadena vacía).
+fn enabled_extensions_or_none() -> Option<String> {
+    let output = Command::new("gnome-extensions")
         .args(["list", "--enabled"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-    {
-        Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout).into_owned(),
-        _ => String::new(),
-    }
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 // --- ítem del panel ----------------------------------------------------------
@@ -1522,10 +1544,26 @@ mod tests {
     }
 
     #[test]
-    fn without_the_shell_schema_the_tray_keeps_running() {
-        // Sin fuente de schemas no hay suscripción y no se cae: la guarda de
-        // `refresh` sigue siendo el respaldo.
+    fn shell_schema_is_absent_without_the_schema() {
+        // Sólo afirma esto: sin schema no hay suscripción. El camino de respaldo
+        // (la guarda de `refresh`) no se testea acá.
         assert!(shell_schema(None).is_none());
+    }
+
+    #[test]
+    fn retire_on_settings_needs_the_setting_and_gnome_extensions() {
+        let uuid = EXTENSION_UUID.to_string();
+        let listed = format!("{uuid}\n");
+        // (a) el setting lo tiene y `--enabled` lo lista: retirar.
+        assert!(retire_on_settings_change(&[uuid.clone()], Some(&listed)));
+        // (b) el setting lo tiene pero `--enabled` no: no retirar, el ícono
+        // sigue siendo del tray.
+        assert!(!retire_on_settings_change(&[uuid.clone()], Some("")));
+        assert!(!retire_on_settings_change(&[uuid.clone()], Some("otro@bar\n")));
+        // (c) la consulta falló: no retirar.
+        assert!(!retire_on_settings_change(&[uuid.clone()], None));
+        // Sin el uuid en el setting no hay nada que hacer.
+        assert!(!retire_on_settings_change(&["otro@bar".to_string()], Some(&listed)));
     }
 
     #[test]

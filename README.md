@@ -84,7 +84,9 @@ is off: both draw the same icon and you get it twice. A second tray exits immedi
 instead of drawing a duplicate.
 The «Iniciar con la sesión» checkmark in the tray menu turns that autostart entry on and off.
 The bus name ends in the tray's pid, so the panel builds a fresh indicator on every start.
-If you enable the extension while the tray is running, the tray retires the next time you open the menu.
+If you enable the extension while the tray is running, the tray retires immediately — it
+watches `enabled-extensions` over GSettings. Opening the menu is only the fallback when
+that setting cannot be watched.
 
 > User extensions must be enabled globally (`gsettings get org.gnome.shell
 > disable-user-extensions` must be `false`). With that switch off, **no** user
