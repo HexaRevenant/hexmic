@@ -203,15 +203,22 @@ fn main() -> ExitCode {
     // estrena indicador y menú.
     let bus_name = bus_name();
 
-    if let Err(problem) = export_item(&connection) {
-        return fail(&problem);
-    }
-    if let Err(problem) = export_menu(&connection, &menu) {
-        return fail(&problem);
-    }
+    // Los registros de los objetos D-Bus se retienen lo que vive el proceso:
+    // soltarlos es lo que los desregistraría si gio los atara al `Drop`.
+    let _item_registration = match export_item(&connection) {
+        Ok(registration) => registration,
+        Err(problem) => return fail(&problem),
+    };
+    let _menu_registration = match export_menu(&connection, &menu) {
+        Ok(registration) => registration,
+        Err(problem) => return fail(&problem),
+    };
     if let Err(problem) = own_bus_name(&connection, &bus_name) {
         return fail(&problem);
     }
+    // Aviso en vivo: si la extensión se habilita con el tray corriendo, se
+    // retira en el acto. Sin schema de gsettings queda la guarda de `refresh`.
+    let _enabled_extensions = watch_enabled_extensions();
     // La suscripción se instala ANTES de registrarse y se queda viva todo el
     // proceso (por eso se guarda acá): si el watcher todavía no está, su
     // aparición dispara el registro; si se reinicia, el re-registro.
@@ -249,6 +256,44 @@ fn watcher_absent_is_fatal() -> bool {
 fn session_bus() -> Result<gio::DBusConnection, String> {
     gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)
         .map_err(|error| format!("no pude conectar al bus de sesión: {error}"))
+}
+
+// --- aviso en vivo de la extensión -------------------------------------------
+
+const SHELL_SCHEMA: &str = "org.gnome.shell";
+const SHELL_ENABLED_KEY: &str = "enabled-extensions";
+
+/// Veredicto para la lista que llega de gsettings: misma semántica que
+/// `should_retire`, sin la salida de `gnome-extensions`.
+fn extensions_say_retire(enabled: &[String]) -> bool {
+    enabled.iter().any(|uuid| uuid == EXTENSION_UUID)
+}
+
+/// El schema del shell, si está instalado. Sin él no hay aviso en vivo y el
+/// tray sigue con la guarda de `refresh`: no es un error.
+fn shell_schema(source: Option<gio::SettingsSchemaSource>) -> Option<gio::SettingsSchema> {
+    source?.lookup(SHELL_SCHEMA, true)
+}
+
+/// Se suscribe a `enabled-extensions` del shell: si la extensión se habilita con
+/// el tray corriendo, se retira en el acto en vez de esperar al rearmado.
+/// Devuelve `(Settings, handler)` para que quien llama los mantenga vivos lo que
+/// vive el proceso; `None` si el schema no está.
+fn watch_enabled_extensions() -> Option<(gio::Settings, glib::SignalHandlerId)> {
+    let schema = shell_schema(gio::SettingsSchemaSource::default())?;
+    let settings = gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None);
+    let handler = settings.connect_changed(Some(SHELL_ENABLED_KEY), |settings, _key| {
+        let enabled: Vec<String> = settings
+            .strv(SHELL_ENABLED_KEY)
+            .iter()
+            .map(|uuid| uuid.to_string())
+            .collect();
+        if extensions_say_retire(&enabled) {
+            // Sin préstamos vivos: el proceso se va en el acto.
+            std::process::exit(0);
+        }
+    });
+    Some((settings, handler))
 }
 
 // --- guarda contra la extensión ---------------------------------------------
@@ -292,7 +337,7 @@ fn enabled_extensions() -> String {
 // --- ítem del panel ----------------------------------------------------------
 
 /// Exporta `/StatusNotifierItem` con `org.kde.StatusNotifierItem`.
-fn export_item(connection: &gio::DBusConnection) -> Result<(), String> {
+fn export_item(connection: &gio::DBusConnection) -> Result<gio::RegistrationId, String> {
     let node = gio::DBusNodeInfo::for_xml(SNI_INTROSPECTION)
         .map_err(|error| format!("introspección SNI inválida: {error}"))?;
     let interface = node
@@ -311,7 +356,6 @@ fn export_item(connection: &gio::DBusConnection) -> Result<(), String> {
         })
         .property(move |_conn, _sender, _path, _iface, name| property(name, &icon))
         .build()
-        .map(|_registration| ())
         .map_err(|error| format!("no pude exportar {ITEM_PATH}: {error}"))
 }
 
@@ -961,7 +1005,10 @@ fn toggle_autostart() {
 
 // --- menú: objeto D-Bus ------------------------------------------------------
 
-fn export_menu(connection: &gio::DBusConnection, menu: &Rc<RefCell<Menu>>) -> Result<(), String> {
+fn export_menu(
+    connection: &gio::DBusConnection,
+    menu: &Rc<RefCell<Menu>>,
+) -> Result<gio::RegistrationId, String> {
     let node = gio::DBusNodeInfo::for_xml(MENU_INTROSPECTION)
         .map_err(|error| format!("introspección dbusmenu inválida: {error}"))?;
     let interface = node
@@ -977,7 +1024,6 @@ fn export_menu(connection: &gio::DBusConnection, menu: &Rc<RefCell<Menu>>) -> Re
         })
         .property(move |_conn, _sender, _path, _iface, name| menu_property(name, &props))
         .build()
-        .map(|_registration| ())
         .map_err(|error| format!("no pude exportar {MENU_PATH}: {error}"))
 }
 
@@ -1461,6 +1507,25 @@ mod tests {
     fn gain_steps_stop_at_the_ceiling() {
         assert_eq!(gain_steps(67), vec![50], "HyperX: sólo el 50 %");
         assert_eq!(gain_steps(100), vec![50, 75, 100]);
+    }
+
+    #[test]
+    fn settings_list_says_retire_like_the_rebuild_guard() {
+        let uuid = EXTENSION_UUID.to_string();
+        assert!(extensions_say_retire(&[uuid.clone()]));
+        assert!(extensions_say_retire(&["otro@bar".to_string(), uuid.clone()]));
+        assert!(!extensions_say_retire(&[]));
+        assert!(!extensions_say_retire(&["otro@bar".to_string()]));
+        // Misma semántica que la salida de `gnome-extensions list --enabled`.
+        assert!(should_retire(&format!("{uuid}\n")));
+        assert!(!should_retire(""));
+    }
+
+    #[test]
+    fn without_the_shell_schema_the_tray_keeps_running() {
+        // Sin fuente de schemas no hay suscripción y no se cae: la guarda de
+        // `refresh` sigue siendo el respaldo.
+        assert!(shell_schema(None).is_none());
     }
 
     #[test]

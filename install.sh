@@ -97,6 +97,17 @@ done
 
 # --- build -------------------------------------------------------------------
 
+# El cargo config global de este equipo agrega `-Wl,-rpath,/home/linuxbrew/.linuxbrew/lib`
+# a todos los binarios. Con ese rpath, en runtime se carga el libgio de Homebrew,
+# que no trae `gio/modules`: sin backend dconf de GSettings el tray nunca ve el
+# cambio de `enabled-extensions` y sigue dibujando junto a la extensión.
+# `RUSTFLAGS` gana sobre ese config, así que el binario queda apuntando sólo a las
+# librerías del sistema.
+if [ -z "${RUSTFLAGS:-}" ]; then
+    RUSTFLAGS="-C link-arg=-Wl,-rpath,/usr/lib/x86_64-linux-gnu"
+    export RUSTFLAGS
+fi
+
 echo "== build"
 cargo build --release --manifest-path "$ROOT/Cargo.toml"
 
@@ -170,13 +181,31 @@ StartupNotify=true
 EOF
 
 # El instalador nunca cambia el estado de la extensión: habilitarla o deshabilitarla
-# es decisión del usuario. Si el shell todavía no la conoce, hace falta cerrar
-# sesión una vez; para eso está el tray, que dibuja el ícono mientras tanto.
+# es decisión del usuario. Sólo cuenta qué falta hacer en cada caso.
+
+KNOWN=0
+ENABLED=0
+if command -v gnome-extensions >/dev/null 2>&1; then
+    gnome-extensions list 2>/dev/null | grep -qx "$UUID" && KNOWN=1
+    gnome-extensions list --enabled 2>/dev/null | grep -qx "$UUID" && ENABLED=1
+fi
 
 echo
-if command -v gnome-extensions >/dev/null 2>&1 && gnome-extensions list 2>/dev/null | grep -qx "$UUID"; then
-    echo "Listo. La extensión ya está instalada en tu GNOME Shell."
+if [ "$ENABLED" = 1 ]; then
+    echo "Listo. La extensión está habilitada y dibuja el ícono del panel."
 else
-    echo "Listo. Esta extensión todavía no la conoce tu GNOME Shell:"
-    echo "  cerrá sesión y volvé a entrar una vez, o dejá el tray dibujando el ícono."
+    if [ "$KNOWN" = 1 ]; then
+        echo "Listo. La extensión está instalada pero deshabilitada; el instalador no la"
+        echo "habilita, eso lo decidís vos. Para verla en el panel:"
+        echo "  gnome-extensions enable $UUID"
+    else
+        echo "Listo. Esta extensión todavía no la conoce tu GNOME Shell:"
+        echo "  cerrá sesión y volvé a entrar una vez."
+    fi
+    if [ "$AUTOSTART" = 1 ]; then
+        echo "Mientras tanto el tray queda en el autostart y dibuja el ícono al iniciar sesión."
+    else
+        echo "Con --no-autostart no queda ningún ícono: levantá el tray a mano con"
+        echo "  hexmic-tray &"
+    fi
 fi
