@@ -48,15 +48,24 @@ function apply(argv, okText) {
     }
 }
 
-function spawnSync(argv) {
-    try {
-        const proc = Gio.Subprocess.new(argv,
-            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
-        const [, out] = proc.communicate_utf8(null, null);
-        return (out ?? '').trim();
-    } catch (e) {
-        return '';
-    }
+/** Ejecuta un comando sin bloquear el hilo principal del Shell. */
+function spawnAsync(argv) {
+    return new Promise(resolve => {
+        try {
+            const proc = Gio.Subprocess.new(argv,
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+            proc.communicate_utf8_async(null, null, (p, res) => {
+                try {
+                    const [, out] = p.communicate_utf8_finish(res);
+                    resolve((out ?? '').trim());
+                } catch (e) {
+                    resolve('');
+                }
+            });
+        } catch (e) {
+            resolve('');
+        }
+    });
 }
 
 /** Micrófonos definidos en ~/.asoundrc: pcm.<nombre> con device y hint description. */
@@ -90,10 +99,6 @@ function readDevices() {
     return devices;
 }
 
-function sourceAvailable(source) {
-    const out = spawnSync(['pactl', 'list', 'short', 'sources']);
-    return out.includes(source);
-}
 
 const HexmicIndicator = GObject.registerClass(
 class HexmicIndicator extends PanelMenu.Button {
@@ -107,19 +112,31 @@ class HexmicIndicator extends PanelMenu.Button {
             icon.icon_name = 'audio-input-microphone-symbolic';
         this.add_child(icon);
 
+        this._renderToken = 0;
         this.menu.connect('open-state-changed', (_menu, isOpen) => {
             if (isOpen)
-                this._render();
+                this._render().catch(e => logError(e, 'hexmic: render'));
         });
 
-        this._render();
+        this._render().catch(e => logError(e, 'hexmic: render'));
     }
 
-    _render() {
-        this.menu.removeAll();
+    async _render() {
+        const token = ++this._renderToken;
 
-        const current = spawnSync(['hex', 'settings', 'get', 'microphone']);
+        const current = await spawnAsync(['hex', 'settings', 'get', 'microphone']);
+        const sources = await spawnAsync(['pactl', 'list', 'short', 'sources']);
         const devices = readDevices();
+        const active = devices.find(d => d.desc === current);
+        const ceilingText = active
+            ? await spawnAsync([HEXMIC, '--max-gain', active.desc])
+            : '';
+
+        // Si otro render arranco mientras esperabamos, este resultado ya no vale.
+        if (token !== this._renderToken)
+            return;
+
+        this.menu.removeAll();
 
         const header = new PopupMenu.PopupMenuItem(
             current ? `Hex: ${current}` : 'Hex: sin micrófono',
@@ -128,7 +145,7 @@ class HexmicIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         for (const device of devices) {
-            const available = sourceAvailable(device.source);
+            const available = sources.includes(device.source);
             const item = new PopupMenu.PopupMenuItem(
                 available ? device.desc : `${device.desc} (no conectado)`);
 
@@ -143,9 +160,8 @@ class HexmicIndicator extends PanelMenu.Button {
         }
 
         const gainItem = new PopupMenu.PopupSubMenuMenuItem('Ganancia');
-        const active = devices.find(d => d.desc === current);
         if (active) {
-            const ceiling = Number(spawnSync([HEXMIC, '--max-gain', active.desc])) || 100;
+            const ceiling = Number(ceilingText) || 100;
             const steps = [50, 75, 100].filter(p => p <= ceiling);
             if (!steps.includes(ceiling))
                 steps.push(ceiling);

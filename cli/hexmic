@@ -52,11 +52,9 @@ current_mic() { hex settings get microphone 2>/dev/null | head -1; }
 
 # Ganancia actual (%) de la fuente PipeWire
 source_gain() {
-  local src="$1"
-  pactl list sources 2>/dev/null |
-    sed -n "/Nombre: ${src}$/,/^Fuente/p" |
-    grep -m1 "Volumen:" |
-    grep -oE '[0-9]+%' | head -1 | tr -d '%'
+  # get-source-volume recibe el nombre como argumento: nada se interpola en un
+  # programa sed (inyeccion) y el porcentaje no depende de la locale de pactl.
+  pactl get-source-volume "$1" 2>/dev/null | grep -oE '[0-9]+%' | head -1 | tr -d '%'
 }
 
 set_gain() {
