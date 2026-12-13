@@ -1,3 +1,7 @@
 /target
-/build
 Cargo.lock.bak
+
+# Los PNG de build/icons se versionan: el sistema no tiene rasterizador SVG, así
+# que son la fuente de los íconos que copia install.sh. La vista previa no se
+# instala y solo ensucia el diff.
+/build/icons/preview.png

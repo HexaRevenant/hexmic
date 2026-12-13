@@ -24,20 +24,34 @@ only takes effect after a restart.
 
 ## Requirements
 
+- Rust toolchain (`cargo`) — `install.sh` builds the crate
 - GTK 4 and `pkg-config` (`libgtk-4-dev` on Debian/Ubuntu)
 - `hex` in `PATH` (Anomaly's dictation app)
 - `pactl` (PipeWire or PulseAudio)
 
+Build with the system toolchain. A Homebrew `pkg-config` or `cc` ahead in `PATH`
+shadows the Debian GTK stack: `pkg-config` reports "gtk4 not found" and, if you force
+`PKG_CONFIG_PATH`, the link dies on Homebrew's older `libharfbuzz`. On such a machine:
+
+```sh
+PATH=/usr/bin:/bin:$HOME/.cargo/bin ./install.sh
+```
+
+No `python3`, no `bash` script: the CLI is a second binary of the same crate and the
+icon PNGs are versioned, so installing needs nothing but `cargo` and this repo.
+
 ## What's in here
 
-Four pieces, one per surface:
+Six pieces, one job each:
 
 | Piece | Lives in | What it does |
 |---|---|---|
+| `hexmic` | `src/bin/hexmic.rs` (Rust) | The CLI the panel icon calls: list, pick, gain |
 | `hexmic-gui` | `src/main.rs` (Rust + GTK4) | The window: pick a microphone and its gain |
 | GNOME Shell extension | `extension/` | Panel icon with the same actions |
-| Icon generator | `tools/make-icon.py` | Draws the mark (Hex's hexagons + a microphone) as SVG and PNG |
-| Installer | `install.sh` | Copies extension, icons and desktop entry into `$HOME` |
+| `hexmic-tray` | `src/bin/hexmic-tray.rs` (Rust + D-Bus) | Stand-in panel icon (a StatusNotifierItem) for a session that has not rescanned extensions |
+| Icons | `assets/` + `build/icons/` | The mark (Hex's hexagons + a microphone) as SVG and PNG |
+| Installer | `install.sh` | Builds the crate, then installs CLI, window, tray, extension and icons |
 
 Progress stays in the tray because Hex caches the device at startup: the extension
 and the window both write the setting and restart Hex, no window switching.
@@ -45,15 +59,29 @@ and the window both write the setting and restart Hex, no window switching.
 ## Install
 
 ```sh
-cargo build --release   # the window
-./install.sh            # extension, icons, desktop entry
+./install.sh   # builds the crate, then installs CLI, window, tray, extension and icons
 
 gnome-extensions enable hexmic@hexarevenant.github.io
 ```
 
-`install.sh` is idempotent and skips the window if `target/release/hexmic` is missing.
-If the panel icon does not show up after enabling, log out and back in: GNOME Shell
-only scans user extensions at session start.
+`install.sh` is idempotent. It checks `cargo` and the PNGs before writing anything into
+`$HOME`, so a missing toolchain fails honestly instead of leaving the extension
+pointing at binaries it never copied. If the panel icon does not show up after
+enabling, log out and back in: GNOME Shell only scans user extensions at session start.
+
+The extension is the normal panel surface. The tray (`hexmic-tray`) exists only for
+a session where GNOME has not rescanned extensions yet, so the icon is missing: it
+exports a StatusNotifierItem over D-Bus and lets the already-loaded
+`ubuntu-appindicators` draw it. Its menu mirrors the extension's — current microphone
+and gain, the microphones to pick, the gain steps allowed by the active device and
+«Abrir ventana» — and is rebuilt by running `hexmic` every time it opens, so the tray
+never duplicates the CLI's logic. `install.sh` copies it to `~/.local/bin/hexmic-tray`
+and writes an autostart entry (`./install.sh --no-autostart` skips it); that entry
+starts the tray with `--autostart`, which makes it check `gnome-extensions list
+--enabled` first and exit without registering anything when the extension is already
+drawing the icon. Started by hand it always draws, so run it only while the extension
+is off: both draw the same icon and you get it twice. The tray's menu also turns that
+autostart entry on and off with the «Iniciar con la sesión» checkbox.
 
 > User extensions must be enabled globally (`gsettings get org.gnome.shell
 > disable-user-extensions` must be `false`). With that switch off, **no** user
@@ -61,16 +89,13 @@ extension loads and GNOME reports them as `DISABLED` with an empty error.
 
 ## Icons
 
-`assets/` holds the generated SVG sources; `build/icons/` the PNGs. Regenerate with:
+`assets/` holds the SVG sources; `build/icons/` the PNGs, versioned because installing
+must not need a renderer. The panel icon is loaded from a PNG path — this system has no
+SVG loader in `gdk-pixbuf` — so `install.sh` copies the PNGs as they are instead of
+drawing them at install time.
 
-```sh
-python3 tools/make-icon.py --preview   # also writes build/icons/preview.png
-```
-
-The generator has no dependencies: it rasterises by supersampling and writes PNG by
-hand, because this system has no SVG loader in `gdk-pixbuf` and the panel icon is
-loaded from a PNG path. The tray variant keeps a single hexagon ring: at 16–22 px two
-rings plus a microphone turn into a smudge. The app icon keeps both.
+The tray variant keeps a single hexagon ring: at 16–22 px two rings plus a microphone
+turn into a smudge. The app icon keeps both.
 
 ## Define the microphones
 

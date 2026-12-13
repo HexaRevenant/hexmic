@@ -3,6 +3,21 @@ name = "hexmic"
 version = "0.1.0"
 edition = "2021"
 description = "Elegir el micrófono de Hex y su ganancia"
+# Tres binarios, un crate: la ventana, la CLI y el tray. Los nombres importan
+# porque el instalador y la entrada de escritorio los buscan así.
+autobins = false
+
+[[bin]]
+name = "hexmic-gui"
+path = "src/main.rs"
+
+[[bin]]
+name = "hexmic"
+path = "src/bin/hexmic.rs"
+
+[[bin]]
+name = "hexmic-tray"
+path = "src/bin/hexmic-tray.rs"
 
 [dependencies]
 gtk4 = { version = "0.9", features = ["v4_10"] }
