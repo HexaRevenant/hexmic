@@ -163,6 +163,15 @@ Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF
     echo "   $HOME/.config/autostart/hexmic-tray.desktop"
+else
+    # `--no-autostart` tiene que dejar el sistema en ese estado, no sólo no
+    # escribir: una entrada de una instalación anterior seguiría arrancando el
+    # tray en cada sesión pese al flag.
+    if [ -e "$HOME/.config/autostart/hexmic-tray.desktop" ]; then
+        rm -f "$HOME/.config/autostart/hexmic-tray.desktop"
+        echo "== autostart"
+        echo "   entrada eliminada: $HOME/.config/autostart/hexmic-tray.desktop"
+    fi
 fi
 
 echo "== entrada de escritorio"
