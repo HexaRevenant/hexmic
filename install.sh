@@ -14,7 +14,11 @@ UUID=$(sed -n 's/.*"uuid"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ROOT/ext
 [ -n "$UUID" ] || { echo "no pude leer el uuid desde extension/metadata.json" >&2; exit 1; }
 
 echo "== iconos"
-python3 "$ROOT/tools/make-icon.py"
+if command -v python3 >/dev/null 2>&1; then
+    python3 "$ROOT/tools/make-icon.py"
+else
+    echo "   omitidos: falta python3 (los iconos quedan como esten instalados)"
+fi
 
 for s in 16 22 24 32 48 64 96; do
     install -Dm644 "$ROOT/build/icons/hexmic-tray-$s.png" "$ICONS/${s}x${s}/apps/hexmic-tray.png"

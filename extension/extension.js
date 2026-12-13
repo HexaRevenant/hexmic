@@ -125,7 +125,11 @@ class HexmicIndicator extends PanelMenu.Button {
         const token = ++this._renderToken;
 
         const current = await spawnAsync(['hex', 'settings', 'get', 'microphone']);
-        const sources = await spawnAsync(['pactl', 'list', 'short', 'sources']);
+        const sourceList = await spawnAsync(['pactl', 'list', 'short', 'sources']);
+        // Comparacion exacta: includes() sobre todo el texto daba falsos positivos.
+        const sources = new Set(sourceList.split('\n')
+            .map(line => line.split('\t')[1])
+            .filter(Boolean));
         const devices = readDevices();
         const active = devices.find(d => d.desc === current);
         const ceilingText = active
@@ -145,7 +149,7 @@ class HexmicIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         for (const device of devices) {
-            const available = sources.includes(device.source);
+            const available = sources.has(device.source);
             const item = new PopupMenu.PopupMenuItem(
                 available ? device.desc : `${device.desc} (no conectado)`);
 
@@ -178,8 +182,13 @@ class HexmicIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         const openItem = new PopupMenu.PopupMenuItem('Abrir ventana…');
-        openItem.connect('activate', () => apply(
-            [`${HOME}/.local/bin/hexmic-gui`], 'Abriendo la ventana…'));
+        openItem.connect('activate', () => {
+            // La ventana vive hasta que la cierres: no se espera su salida.
+            if (spawn([`${HOME}/.local/bin/hexmic-gui`]))
+                Main.notify('Micrófono de Hex', 'Abriendo la ventana…');
+            else
+                Main.notify('Micrófono de Hex', 'No pude abrir la ventana');
+        });
         this.menu.addMenuItem(openItem);
     }
 });

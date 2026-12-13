@@ -254,7 +254,7 @@ def svg_tray():
     <path d="M {CX - MIC_ARC_R:.4f} {MIC_ARC_CY:.4f} A {MIC_ARC_R:.4f} {MIC_ARC_R:.4f} 0 0 1 {CX + MIC_ARC_R:.4f} {MIC_ARC_CY:.4f}"
           fill="none" stroke="#ffffff" stroke-width="{MIC_ARC_T:.4f}" stroke-linecap="round"/>
     <line x1="{CX}" y1="{MIC_STEM_TOP:.4f}" x2="{CX}" y2="{MIC_STEM_BOT:.4f}" stroke="#ffffff" stroke-width="{MIC_STEM_W:.4f}" stroke-linecap="round"/>
-    <line x1="{CX - MIC_BASE_HALF:.4f}" y1="{MIC_STEM_BOT + 0.018:.4f}" x2="{CX + MIC_BASE_HALF:.4f}" y2="{MIC_STEM_BOT + 0.014:.4f}" stroke="#ffffff" stroke-width="{MIC_STEM_W:.4f}" stroke-linecap="round"/>
+    <line x1="{CX - MIC_BASE_HALF:.4f}" y1="{MIC_STEM_BOT + 0.014:.4f}" x2="{CX + MIC_BASE_HALF:.4f}" y2="{MIC_STEM_BOT + 0.014:.4f}" stroke="#ffffff" stroke-width="{MIC_STEM_W:.4f}" stroke-linecap="round"/>
   </g>
 </svg>
 """

@@ -29,6 +29,7 @@ read_devices() {
       inblk = 1; desc = ""; dev = ""
       next
     }
+    inblk && /^[ \t]*#/ { next }
     inblk && /description/ {
       d = $0
       sub(/.*description[ \t]*"/, "", d)
@@ -42,7 +43,7 @@ read_devices() {
       dev = v
     }
     inblk && /^\}/ {
-      if (desc != "") printf "%s\t%s\t%s\n", name, desc, dev
+      if (desc != "" && dev != "") printf "%s\t%s\t%s\n", name, desc, dev
       inblk = 0
     }
   ' "$ASOUNDRC"
@@ -85,9 +86,13 @@ apply_mic() {
     return 1
   fi
   if ! hex restart >/dev/null 2>&1; then   # Hex cachea el dispositivo al arrancar
-    # El valor ya quedo guardado: se revierte para no dejar un estado a medias.
-    [[ -n "${prev}" ]] && hex settings set microphone "${prev}" >/dev/null 2>&1
-    echo "hexmic: no pude reiniciar Hex; dejé el micrófono anterior (${prev:-sin definir})" >&2
+    # El valor ya quedo guardado: se revierte solo si habia uno anterior y se
+    # puede volver a escribir. Si no, se dice la verdad: quedo el nuevo.
+    if [[ -n "${prev}" ]] && hex settings set microphone "${prev}" >/dev/null 2>&1; then
+      echo "hexmic: no pude reiniciar Hex; restauré «${prev}»" >&2
+    else
+      echo "hexmic: no pude reiniciar Hex; quedó guardado «${desc}»" >&2
+    fi
     return 1
   fi
   sleep 3
