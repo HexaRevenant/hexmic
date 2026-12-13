@@ -14,21 +14,23 @@ UUID=$(sed -n 's/.*"uuid"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ROOT/ext
 [ -n "$UUID" ] || { echo "no pude leer el uuid desde extension/metadata.json" >&2; exit 1; }
 
 echo "== iconos"
+# Generar e instalar van juntos: si no hay python3 no se generan los PNG y los
+# bucles de abajo fallarian con set -eu, abortando antes del CLI y la extension.
 if command -v python3 >/dev/null 2>&1; then
     python3 "$ROOT/tools/make-icon.py"
-else
-    echo "   omitidos: falta python3 (los iconos quedan como esten instalados)"
-fi
 
-for s in 16 22 24 32 48 64 96; do
-    install -Dm644 "$ROOT/build/icons/hexmic-tray-$s.png" "$ICONS/${s}x${s}/apps/hexmic-tray.png"
-done
-for s in 32 48 64 128 256 512; do
-    install -Dm644 "$ROOT/build/icons/hexmic-$s.png" "$ICONS/${s}x${s}/apps/hexmic.png"
-done
-install -Dm644 "$ROOT/assets/hexmic-tray.svg" "$ICONS/scalable/apps/hexmic-tray.svg"
-install -Dm644 "$ROOT/assets/hexmic-tray-symbolic.svg" "$ICONS/scalable/status/hexmic-tray-symbolic.svg"
-gtk-update-icon-cache -f -t "$ICONS" >/dev/null 2>&1 || true
+    for s in 16 22 24 32 48 64 96; do
+        install -Dm644 "$ROOT/build/icons/hexmic-tray-$s.png" "$ICONS/${s}x${s}/apps/hexmic-tray.png"
+    done
+    for s in 32 48 64 128 256 512; do
+        install -Dm644 "$ROOT/build/icons/hexmic-$s.png" "$ICONS/${s}x${s}/apps/hexmic.png"
+    done
+    install -Dm644 "$ROOT/assets/hexmic-tray.svg" "$ICONS/scalable/apps/hexmic-tray.svg"
+    install -Dm644 "$ROOT/assets/hexmic-tray-symbolic.svg" "$ICONS/scalable/status/hexmic-tray-symbolic.svg"
+    gtk-update-icon-cache -f -t "$ICONS" >/dev/null 2>&1 || true
+else
+    echo "   omitidos: falta python3 (se conservan los iconos ya instalados)"
+fi
 
 echo "== extensión"
 EXT="$HOME/.local/share/gnome-shell/extensions/$UUID"
