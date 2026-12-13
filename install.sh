@@ -36,14 +36,18 @@ echo "== CLI"
 install -Dm755 "$ROOT/cli/hexmic" "$HOME/.local/bin/hexmic"
 echo "   $HOME/.local/bin/hexmic"
 
+GUI_OK=0
 if [ -x "$ROOT/target/release/hexmic" ]; then
     echo "== ventana"
     install -Dm755 "$ROOT/target/release/hexmic" "$HOME/.local/bin/hexmic-gui"
     echo "   $HOME/.local/bin/hexmic-gui"
+    GUI_OK=1
 else
     echo "== ventana: omitida (compilá antes con: cargo build --release)"
 fi
 
+# Sin ventana instalada no se escribe el lanzador: apuntaria a un binario ausente.
+if [ "$GUI_OK" = 1 ]; then
 echo "== entrada de escritorio"
 mkdir -p "$APPS"
 cat > "$APPS/hexmic.desktop" <<EOF
@@ -58,6 +62,9 @@ Categories=Utility;
 Keywords=hex;hexmic;microfono;micrófono;dictado;dictacion;dictación;audio;
 StartupNotify=true
 EOF
+else
+    echo "== entrada de escritorio: omitida (no hay ventana instalada)"
+fi
 
 echo
 echo "Listo. Para activar la extensión:"

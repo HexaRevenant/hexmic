@@ -178,7 +178,8 @@ class HexmicIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         const openItem = new PopupMenu.PopupMenuItem('Abrir ventana…');
-        openItem.connect('activate', () => spawn([`${HOME}/.local/bin/hexmic-gui`]));
+        openItem.connect('activate', () => apply(
+            [`${HOME}/.local/bin/hexmic-gui`], 'Abriendo la ventana…'));
         this.menu.addMenuItem(openItem);
     }
 });
