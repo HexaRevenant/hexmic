@@ -19,20 +19,10 @@ const HOME = GLib.get_home_dir();
 const HEXMIC = `${HOME}/.local/bin/hexmic`;
 const ASOUNDRC = `${HOME}/.asoundrc`;
 
-// El PNG se carga por ruta absoluta: no depende del lookup del tema ni del
-// cache de iconos, que es lo que falla cuando el icono "no aparece".
-const ICON_CANDIDATES = [
-    `${HOME}/.local/share/icons/hicolor/48x48/apps/hexmic-tray.png`,
-    `${HOME}/.local/share/icons/hicolor/22x22/apps/hexmic-tray.png`,
-];
-
-function trayIcon() {
-    for (const path of ICON_CANDIDATES) {
-        if (GLib.file_test(path, GLib.FileTest.EXISTS))
-            return Gio.icon_new_for_string(path);
-    }
-    return Gio.ThemedIcon.new('hexmic-tray');
-}
+// El icono se carga por ruta con FileIcon: el lookup por nombre del tema no lo
+// resolvia y quedaba el microfono generico. PNG y no SVG porque este sistema no
+// tiene loader SVG en gdk-pixbuf. El PNG blanco se ve sobre la barra oscura.
+const ICON_PATH = `${HOME}/.local/share/icons/hicolor/48x48/apps/hexmic-tray.png`;
 
 function spawn(argv) {
     try {
@@ -110,10 +100,12 @@ class HexmicIndicator extends PanelMenu.Button {
     _init() {
         super._init(0.0, 'Micrófono de Hex', false);
 
-        this.add_child(new St.Icon({
-            gicon: trayIcon(),
-            style_class: 'system-status-icon',
-        }));
+        const icon = new St.Icon({ style_class: 'system-status-icon' });
+        if (GLib.file_test(ICON_PATH, GLib.FileTest.EXISTS))
+            icon.set_gicon(Gio.FileIcon.new(Gio.File.new_for_path(ICON_PATH)));
+        else
+            icon.icon_name = 'audio-input-microphone-symbolic';
+        this.add_child(icon);
 
         this.menu.connect('open-state-changed', (_menu, isOpen) => {
             if (isOpen)

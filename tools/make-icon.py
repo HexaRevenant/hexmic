@@ -308,7 +308,10 @@ def main():
     for size in (32, 48, 64, 128, 256, 512):
         write_png(BUILD / f"hexmic-{size}.png", size, size, render(size, shade_app))
 
-    (ASSETS / "hexmic-tray.svg").write_text(svg_tray())
+    tray = svg_tray()
+    (ASSETS / "hexmic-tray.svg").write_text(tray)
+    # Variante symbolic: el Shell la recolorea segun el color de la barra.
+    (ASSETS / "hexmic-tray-symbolic.svg").write_text(tray.replace("#ffffff", "#2e3436"))
     (ASSETS / "hexmic.svg").write_text(svg_app())
 
     if "--preview" in sys.argv:

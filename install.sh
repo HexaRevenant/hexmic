@@ -23,6 +23,7 @@ for s in 32 48 64 128 256 512; do
     install -Dm644 "$ROOT/build/icons/hexmic-$s.png" "$ICONS/${s}x${s}/apps/hexmic.png"
 done
 install -Dm644 "$ROOT/assets/hexmic-tray.svg" "$ICONS/scalable/apps/hexmic-tray.svg"
+install -Dm644 "$ROOT/assets/hexmic-tray-symbolic.svg" "$ICONS/scalable/status/hexmic-tray-symbolic.svg"
 gtk-update-icon-cache -f -t "$ICONS" >/dev/null 2>&1 || true
 
 echo "== extensión"
@@ -54,7 +55,7 @@ Exec=$HOME/.local/bin/hexmic-gui
 Icon=hexmic
 Terminal=false
 Categories=Utility;
-Keywords=hex;microfono;dictacion;audio;
+Keywords=hex;hexmic;microfono;micrófono;dictado;dictacion;dictación;audio;
 StartupNotify=true
 EOF
 
