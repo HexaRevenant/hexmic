@@ -80,8 +80,11 @@ and writes an autostart entry (`./install.sh --no-autostart` skips it); that ent
 starts the tray with `--autostart`, which makes it check `gnome-extensions list
 --enabled` first and exit without registering anything when the extension is already
 drawing the icon. Started by hand it always draws, so run it only while the extension
-is off: both draw the same icon and you get it twice. The tray's menu also turns that
-autostart entry on and off with the «Iniciar con la sesión» checkbox.
+is off: both draw the same icon and you get it twice. A second tray exits immediately
+instead of drawing a duplicate.
+The «Iniciar con la sesión» checkmark in the tray menu turns that autostart entry on and off.
+The bus name ends in the tray's pid, so the panel builds a fresh indicator on every start.
+If you enable the extension while the tray is running, the tray retires the next time you open the menu.
 
 > User extensions must be enabled globally (`gsettings get org.gnome.shell
 > disable-user-extensions` must be `false`). With that switch off, **no** user

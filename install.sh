@@ -169,23 +169,14 @@ Keywords=hex;hexmic;microfono;micrófono;dictado;dictacion;dictación;audio;
 StartupNotify=true
 EOF
 
-# GNOME Shell escanea extensiones nuevas solo al iniciar sesión, pero recarga una
-# que ya conoce: si el uuid está en su lista, alcanza con deshabilitar y habilitar
-# para que tome el código recién instalado, sin cerrar sesión.
-RELOADED=0
-if command -v gnome-extensions >/dev/null 2>&1 && gnome-extensions list 2>/dev/null | grep -qx "$UUID"; then
-    gnome-extensions disable "$UUID" >/dev/null 2>&1 || true
-    if gnome-extensions enable "$UUID" >/dev/null 2>&1; then
-        RELOADED=1
-        echo "== recarga"
-        echo "   $UUID recargada en la sesión actual"
-    fi
-fi
+# El instalador nunca cambia el estado de la extensión: habilitarla o deshabilitarla
+# es decisión del usuario. Si el shell todavía no la conoce, hace falta cerrar
+# sesión una vez; para eso está el tray, que dibuja el ícono mientras tanto.
 
 echo
-if [ "$RELOADED" = 1 ]; then
-    echo "Listo. La extensión quedó recargada, sin cerrar sesión."
+if command -v gnome-extensions >/dev/null 2>&1 && gnome-extensions list 2>/dev/null | grep -qx "$UUID"; then
+    echo "Listo. La extensión ya está instalada en tu GNOME Shell."
 else
     echo "Listo. Esta extensión todavía no la conoce tu GNOME Shell:"
-    echo "  cerrá sesión y volvé a entrar una vez; después se recarga sola en cada instalación."
+    echo "  cerrá sesión y volvé a entrar una vez, o dejá el tray dibujando el ícono."
 fi

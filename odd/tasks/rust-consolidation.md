@@ -30,7 +30,7 @@ Un solo crate, un solo build, sin bash ni python en el camino de instalación.
 | T2 | — | *descartada en L4:* los PNG se generan una vez y se versionan; no se porta el generador a Rust | — |
 | T3 | S8–S9 | `install.sh` compila e instala CLI y GUI; se retiran `cli/hexmic` y `tools/make-icon.py` | — |
 | T4 | S1, S2 | README actualizado: piezas, requisitos y build único | — |
-| T5 | S10 | Tray Rust (`StatusNotifierItem`) como vía sin reinicio; instalado pero **sin** autostart | — |
+| T5 | S10 | Tray Rust (`StatusNotifierItem` + `dbusmenu`) como vía sin reinicio; instalado **con** autostart y guarda mutua (si la extensión está habilitada, el tray sale sin dibujar) | — |
 
 ## Log
 
